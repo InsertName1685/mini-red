@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "target_sha256": "",
+  "module": "",
+  "image_base": "",
+  "experiment_id": "",
+  "purpose": "",
+  "patches": [
+    {
+      "rva": "0x0",
+      "runtime_va": "",
+      "length": 0,
+      "original_bytes": "",
+      "patch_bytes": "",
+      "restore_bytes": "",
+      "thread_scope": "all / one thread / timing requirement",
+      "applied_by": "",
+      "verified_applied": false,
+      "verified_restored": false,
+      "evidence": ""
+    }
+  ],
+  "environment_changes": [],
+  "cleanup": []
+}

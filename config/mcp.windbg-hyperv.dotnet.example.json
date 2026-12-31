@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "windbg-hyperv": {
+      "command": "dotnet",
+      "args": ["C:/tools/windbg-hyperv-mcp/publish/WinDbgMCP.Server.dll"],
+      "env": {
+        "WINDBG_HYPERV_MCP_CONFIG": "C:/tools/windbg-hyperv-mcp/lab.json"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

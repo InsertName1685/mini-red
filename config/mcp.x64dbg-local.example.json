@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "x64dbg": {
+      "command": "node",
+      "args": ["C:/tools/node-tools/node_modules/x64dbg-mcp-server/dist/index.js"],
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

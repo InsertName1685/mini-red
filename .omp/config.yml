@@ -1,0 +1,19 @@
+# Project-local delegation budget and memory policy.
+# Model roles are intentionally NOT pinned here: agents use @smol/@slow role aliases and inherit
+# the operator's own modelRoles from global/user config (~/.omp/agent/config.yml) or the session default model.
+# To override models locally on your machine without affecting git, create .omp/config.local.yml
+# (already gitignored). For an optional Fireworks preset, see config/model-roles.fireworks.example.yml.
+
+task:
+  maxConcurrency: 4
+  maxRecursionDepth: 1
+  softRequestBudget: 80
+  maxIdleAgents: 8
+  agentIdleTtlMs: 300000
+  showResolvedModelBadge: true
+  eager: default
+
+# Case evidence and coordination are authoritative in cases/<case>/memory/case.db.
+# OMP conversation memory is optional and disabled to avoid duplicate transcript retention.
+memory:
+  backend: off

@@ -1,0 +1,13 @@
+# OPTIONAL preset — copy into your gitignored .omp/config.local.yml (or merge modelRoles into ~/.omp/agent/config.yml)
+# if you want Mini Red's local agent role aliases (@smol / @slow) mapped to Fireworks Nexus Kimi + DeepSeek models.
+# Not required: out of the box Mini Red inherits whatever modelRoles you already configured in OMP (any provider).
+defaultThinkingLevel: high
+modelRoles:
+  default: fireworks-nexus/kimi-k3.1-pro
+  slow: fireworks-nexus/kimi-k3.1-pro:high
+  smol: fireworks-nexus/deepseek-v4.1-flash-1214:low
+  task: fireworks-nexus/kimi-k3.1-pro
+  advisor: fireworks-nexus/deepseek-v4.1-flash-1214:high
+  tiny: fireworks-nexus/deepseek-v4.1-flash-1214:low
+  memory: fireworks-nexus/deepseek-v4.1-flash-1214:low
+  judge: fireworks-nexus/deepseek-v4.1-flash-1214:low

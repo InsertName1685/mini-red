@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "winvm": {
+      "command": "winvm-mcp",
+      "env": {
+        "WINVM_MCP_CONFIG": "/absolute/path/to/winvm-mcp/config.toml"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

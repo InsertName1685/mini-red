@@ -1,0 +1,8 @@
+{
+  "command": "ida-mcp",
+  "args": ["stdio", "--agent=rea"],
+  "mode": "headless",
+  "protocol": "hexrays",
+  "timeoutMs": 3600000,
+  "workspaceRoot": "C:/path/to/re-workbench/cases/.scratch"
+}

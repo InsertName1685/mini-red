@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "case-memory": {
+      "command": "python",
+      "args": ["C:/path/to/re-workbench/tools/re_memory_mcp.py"],
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

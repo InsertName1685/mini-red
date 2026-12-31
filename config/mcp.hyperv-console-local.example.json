@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "hyperv-console": {
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:/path/to/re-workbench/tools/Start-ReHyperVMcp.ps1"],
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

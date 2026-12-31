@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "component": "hyperv-console-mcp (editable install in third_party/hyperv-console-mcp)",
+  "patchFile": "hyperv-console-mcp-checkpoint-timeouts.patch",
+  "reason": [
+    "WmiBackend.invoke dropped timeout kwarg so checkpoint jobs used hard-coded 60s JOB_TIMEOUT_SECONDS and timed out on real 4GB guest checkpoints after creating the snapshot on the host.",
+    "WmiBackend had no operation lock across anyio worker threads, allowing concurrent VM/checkpoint races on snapshot listings.",
+    "checkpoint_create abandoned in-flight snapshots on await_job timeout before renaming them, leaving default-named orphan checkpoints that callers could not delete."
+  ],
+  "originalSha256": {
+    "src/hyperv_console_mcp/hostwmi/checkpoint.py": "1538b9d009e6bb2003bcf892003f037c454c2a741033c042dfc694043b9b8335",
+    "src/hyperv_console_mcp/hostwmi/backend.py": "b9c7015d74354a408d63791fca5e91209c8ae1f15d1f312f45ced59633873510"
+  },
+  "patchedSha256": {
+    "src/hyperv_console_mcp/hostwmi/checkpoint.py": "441b1bd078fd74d6318b393f1cb7f36d6d2535ae2bb9e2b9280e2c0bdfe6ec26",
+    "src/hyperv_console_mcp/hostwmi/backend.py": "cdaca752ea7df8f1860183617b486c4975e18f79bdf16e484de72db7c6cac79f"
+  },
+  "addedFiles": [
+    {
+      "path": "tests/test_hostwmi_checkpoint_timeouts.py",
+      "contentFile": "hyperv-console-mcp-checkpoint-timeouts.test_hostwmi_checkpoint_timeouts.py.txt",
+      "sha256": "b02bd98a25e72d6892e04f9c19ece26163abb9c4e518ced531c1fb7f6b677543",
+      "actionOnRestore": "delete"
+    }
+  ],
+  "restoreVerifiedCommand": "cd third_party/hyperv-console-mcp && git apply -R ../../patches/hyperv-console-mcp-checkpoint-timeouts.patch (then delete tests/test_hostwmi_checkpoint_timeouts.py)",
+  "gitApplyReverseCheckVerified": true,
+  "applyFromRepo": "git -C third_party/hyperv-console-mcp apply ../../patches/hyperv-console-mcp-checkpoint-timeouts.patch",
+  "restoreFromRepo": "git -C third_party/hyperv-console-mcp apply -R ../../patches/hyperv-console-mcp-checkpoint-timeouts.patch  # then delete tests/test_hostwmi_checkpoint_timeouts.py"
+}

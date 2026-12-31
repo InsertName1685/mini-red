@@ -1,0 +1,5 @@
+settingset Events, SystemBreakpoint, 1
+settingset Events, EntryBreakpoint, 0
+init C:\Windows\System32\where.exe
+testassert $pid != 0, "headless debuggee received a PID"
+detach

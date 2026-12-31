@@ -1,0 +1,7 @@
+{
+  "command": "idalib-mcp",
+  "args": ["--stdio", "--max-workers", "1"],
+  "mode": "headless",
+  "timeoutMs": 3600000,
+  "workspaceRoot": "C:/path/to/re-workbench/cases/.scratch"
+}

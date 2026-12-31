@@ -1,0 +1,137 @@
+"""Regression tests for checkpoint timeout budgets, recovery, and serialization."""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+from xml.etree import ElementTree
+
+from hyperv_console_mcp.hostwmi import WmiBackend
+from hyperv_console_mcp.hostwmi import backend as backend_module
+from hyperv_console_mcp.hostwmi import checkpoint as checkpoint_module
+from hyperv_console_mcp.hostwmi.connection import WmiFailure
+
+VM_ID = "D5AD7D1D-5CB3-441F-A9D7-138640C8F61A"
+NEW = "0C3EED96-37A4-474F-A3D9-86A46F46F77F"
+MANAGEMENT_PATH = r"\\HOST\root\virtualization\v2:Msvm_VirtualSystemManagementService.Name=""vmms"""
+
+
+class FakeCreateConnection:
+    """Minimal snapshot connection that creates a default-named row and renames on ModifySystemSettings."""
+
+    def __init__(self) -> None:
+        self.created = False
+        self.rows: list[dict[str, Any]] = []
+        self.renamed: list[str] = []
+
+    def query(self, wql: str, *, namespace: str = "") -> list[dict[str, Any]]:
+        if "FROM Msvm_ComputerSystem" in wql:
+            return [{
+                "ElementName": "NORTH-Test", "Name": VM_ID, "EnabledState": 2,
+                "StatusDescriptions": [], "OnTimeInMilliseconds": 0,
+                "__PATH": f'\\\\HOST\\root\\virtualization\\v2:Msvm_ComputerSystem.Name="{VM_ID}"',
+            }]
+        if "FROM Msvm_VirtualSystemManagementService" in wql:
+            return [{"__PATH": MANAGEMENT_PATH}]
+        if "Snapshot:Realized" in wql:
+            if self.created and not self.rows:
+                self.rows = [{
+                    "InstanceID": f"Microsoft:{NEW}",
+                    "ElementName": "NORTH-Test - (29/10/2026 - 16:56:29)",
+                    "CreationTime": "20261029195629.012744-180",
+                    "Parent": None, "Notes": None,
+                    "__PATH": f'\\\\HOST\\root\\virtualization\\v2:Msvm_VirtualSystemSettingData.InstanceID="Microsoft:{NEW}"',
+                }]
+            return list(self.rows)
+        return [{"__PATH": r"\\HOST\root\virtualization\v2:Msvm_VirtualSystemSnapshotService.Name=""vssnapsvc"}]
+
+    def get(self, path: str, *, namespace: str = "") -> dict[str, Any]:
+        for row in self.rows:
+            if row["__PATH"] == path:
+                if self.renamed:
+                    row["ElementName"] = self.renamed[-1]
+                return row
+        return {"JobState": 7}
+
+    def call(self, path: str, method: str, **parameters: Any) -> dict[str, Any]:
+        if method == "CreateSnapshot":
+            self.created = True
+        if method == "ModifySystemSettings":
+            for prop in ElementTree.fromstring(parameters["SystemSettings"]):
+                if prop.get("NAME") == "ElementName":
+                    self.renamed.append(prop.find("VALUE").text or "")
+        return {"ReturnValue": 4096, "Job": f"{path}:Msvm_ConcreteJob.InstanceID=""x"}
+
+
+def test_backend_forwards_timeout_to_checkpoint_handlers() -> None:
+    seen: list[float | None] = []
+
+    def fake_handler(connection: Any, payload: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
+        seen.append(timeout)
+        return {"ok": True}
+
+    original = backend_module.HANDLERS["checkpoint_create"]
+    backend_module.HANDLERS["checkpoint_create"] = fake_handler
+    try:
+        backend = WmiBackend(connect=object)
+        backend.invoke("checkpoint_create", {"vm": "x"}, timeout=17.5)
+    finally:
+        backend_module.HANDLERS["checkpoint_create"] = original
+
+    assert seen == [17.5]
+
+
+def test_backend_serializes_concurrent_invocations() -> None:
+    active = 0
+    max_active = 0
+    lock = threading.Lock()
+
+    def fake_handler(connection: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        nonlocal active, max_active
+        with lock:
+            active += 1
+            max_active = max(max_active, active)
+        time.sleep(0.05)
+        with lock:
+            active -= 1
+        return {"ok": True}
+
+    original = backend_module.HANDLERS["vm_list"]
+    backend_module.HANDLERS["vm_list"] = fake_handler
+    try:
+        backend = WmiBackend(connect=object)
+        threads = [threading.Thread(target=lambda: backend.invoke("vm_list", {}, timeout=5)) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=5)
+    finally:
+        backend_module.HANDLERS["vm_list"] = original
+
+    assert max_active == 1
+
+
+def test_job_timeout_floor_is_never_60_seconds() -> None:
+    assert checkpoint_module._job_timeout(None) >= 180.0
+    assert checkpoint_module._job_timeout(10) >= 180.0
+    assert checkpoint_module._job_timeout(300) == 300.0
+
+
+def test_create_recovers_and_renames_snapshot_when_job_times_out(monkeypatch) -> None:
+    connection = FakeCreateConnection()
+
+    def fake_await_job(conn: Any, response: dict[str, Any], *, timeout: float | None = None) -> None:
+        # Raise timeout only on the CreateSnapshot job (first call); later jobs succeed.
+        if not getattr(conn, "_job_timed_out_once", False):
+            conn._job_timed_out_once = True
+            raise WmiFailure("The operation did not finish in time; it may still be running.", code="timeout")
+
+    monkeypatch.setattr(checkpoint_module, "await_job", fake_await_job)
+    monkeypatch.setattr(checkpoint_module, "_RECOVERY_SECONDS", 5.0)
+
+    result = checkpoint_module.checkpoint_create(
+        connection, {"vm": "NORTH-Test", "name": "after-timeout"}, timeout=30
+    )
+    assert result["checkpoint"]["name"] == "after-timeout"
+    assert result["checkpoint"]["recovered_after_timeout"] is True

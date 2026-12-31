@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "hypervisor": "hyper-v | vmware | virtualbox | qemu | proxmox | libvirt",
+  "vm_name": "",
+  "vm_id_or_vmx": "",
+  "guest": {
+    "os_build": "",
+    "architecture": "x64",
+    "hostname": "",
+    "ip_address": "",
+    "guest_agent": "powershell-direct | ssh | winrm | guest-additions | qemu-guest-agent",
+    "ssh_host_key_fingerprint": ""
+  },
+  "control_mcp": "",
+  "guest_mcp_or_channel": "",
+  "debugger": {
+    "kind": "x64dbg | windbg | dbgsrv | frida | ttd",
+    "mcp_server": "",
+    "transport": "stdio | kdnet | serial | ssh-forwarded-http | guest-stdio",
+    "endpoint_profile": "",
+    "session_id": ""
+  },
+  "baseline_snapshot": "",
+  "experiment_snapshot": "",
+  "artifact_transfer_root": "",
+  "secrets": {
+    "credential_reference": "environment/credential-manager only; no secret values here"
+  },
+  "cleanup_verified": false,
+  "notes": ""
+}

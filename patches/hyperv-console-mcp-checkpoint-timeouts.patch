@@ -1,0 +1,151 @@
+diff --git a/src/hyperv_console_mcp/hostwmi/backend.py b/src/hyperv_console_mcp/hostwmi/backend.py
+index 0d22a80..6ece471 100644
+--- a/src/hyperv_console_mcp/hostwmi/backend.py
++++ b/src/hyperv_console_mcp/hostwmi/backend.py
+@@ -80,6 +80,10 @@ class WmiBackend(HyperVBackend):
+         # host without pywin32 fails per call and falls back per call.
+         self._connect = connect or ComConnection
+         self._thread = threading.local()
++        # Tool calls run on anyio worker threads; serialize host WMI operations
++        # so two concurrent callers cannot race snapshot listing or VM power
++        # transitions. Connections remain thread-local for COM apartment safety.
++        self._op_lock = threading.Lock()
+ 
+     def _connection(self) -> Connection:
+         connection = getattr(self._thread, "connection", None)
+@@ -97,10 +101,13 @@ class WmiBackend(HyperVBackend):
+                 f"{operation} is not served by WMI yet; the PowerShell worker handles it.",
+                 code=UNSUPPORTED,
+             )
+-        try:
+-            return handler(self._connection(), dict(payload))
+-        except WmiFailure as exc:
+-            raise BackendError(str(exc), code=exc.code, fix=exc.fix) from exc
++        with self._op_lock:
++            try:
++                if operation in {"checkpoint_create", "checkpoint_restore", "checkpoint_delete"}:
++                    return handler(self._connection(), dict(payload), timeout=timeout)
++                return handler(self._connection(), dict(payload))
++            except WmiFailure as exc:
++                raise BackendError(str(exc), code=exc.code, fix=exc.fix) from exc
+ 
+     def close(self) -> None:
+         """COM objects die with their apartment; nothing is held open."""
+diff --git a/src/hyperv_console_mcp/hostwmi/checkpoint.py b/src/hyperv_console_mcp/hostwmi/checkpoint.py
+index acb1eae..e8f5261 100644
+--- a/src/hyperv_console_mcp/hostwmi/checkpoint.py
++++ b/src/hyperv_console_mcp/hostwmi/checkpoint.py
+@@ -39,6 +39,18 @@ _FULL = 2
+ # Checkpoint-VM -Passthru can return before Hyper-V publishes it.
+ _WAIT_SECONDS = 300.0
+ _POLL_SECONDS = 0.25
++# A full checkpoint on a multi-GB running guest can pause the VM and spend well
++# over 60 s in VMMS bookkeeping after resume. Never bound checkpoint jobs by the
++# generic 60 s JOB_TIMEOUT_SECONDS default when the caller supplies a budget.
++_JOB_TIMEOUT_FLOOR = 180.0
++_DEFAULT_JOB_TIMEOUT = 240.0
++_RECOVERY_SECONDS = 60.0
++
++
++def _job_timeout(timeout: float | None) -> float:
++    if timeout is None or timeout <= 0:
++        return _DEFAULT_JOB_TIMEOUT
++    return max(float(timeout), _JOB_TIMEOUT_FLOOR)
+ 
+ # A CIM DATETIME: 20261029014417.778334-000, where the trailing group is the
+ # offset in minutes from UTC and "-000" means "UTC, offset unknown".
+@@ -56,13 +68,17 @@ def checkpoint_list(connection: Connection, payload: dict[str, Any]) -> dict[str
+     return {"vm": vm.get("ElementName"), "checkpoints": checkpoints, "count": len(checkpoints)}
+ 
+ 
+-def checkpoint_create(connection: Connection, payload: dict[str, Any]) -> dict[str, Any]:
++def checkpoint_create(
++    connection: Connection, payload: dict[str, Any], *, timeout: float | None = None
++) -> dict[str, Any]:
+     """Take a checkpoint and give it the caller's name.
+ 
+     The order matters: the provider's default name is applied first and the
+     caller's name second, because there is no way to pass one into
+     ``CreateSnapshot``. A rename that fails leaves a checkpoint under the
+-    default name, so the error says which id it is.
++    default name, so the error says which id it is. If the CreateSnapshot job
++    exceeds its wait budget, the new snapshot is still located and renamed
++    rather than abandoned under its default name.
+     """
+     vm = find_vm(connection, str(payload.get("vm") or ""))
+     identifier = str(vm.get("Name") or "")
+@@ -75,12 +91,45 @@ def checkpoint_create(connection: Connection, payload: dict[str, Any]) -> dict[s
+         SnapshotSettings="",
+         SnapshotType=_FULL,
+     )
+-    await_job(connection, response)
++    try:
++        await_job(connection, response, timeout=_job_timeout(timeout))
++    except WmiFailure as exc:
++        if exc.code != "timeout":
++            raise
++        recovered = _recover_created(connection, identifier, known, wanted)
++        recovered["recovered_after_timeout"] = True
++        return {"checkpoint": recovered}
+     created = _wait_for_new(connection, identifier, known)
+     _rename(connection, created, wanted)
+     return {"checkpoint": describe(_reread(connection, created))}
+ 
+ 
++def _recover_created(
++    connection: Connection, identifier: str, known: set[str], wanted: str
++) -> dict[str, Any]:
++    """Locate, rename, and verify a checkpoint whose CreateSnapshot job outran its wait."""
++    deadline = time.monotonic() + _RECOVERY_SECONDS
++    last_exc: WmiFailure | None = None
++    while True:
++        fresh = [row for row in _snapshots(connection, identifier) if _key(row) not in known]
++        if len(fresh) == 1:
++            try:
++                _rename(connection, fresh[0], wanted)
++                row = _reread(connection, fresh[0])
++                if str(row.get("ElementName") or "") == wanted:
++                    return describe(row)
++            except WmiFailure as exc:
++                last_exc = exc
++        if time.monotonic() >= deadline:
++            if last_exc is not None:
++                raise last_exc
++            raise WmiFailure(
++                f"The checkpoint job timed out and no new checkpoint appeared after {_RECOVERY_SECONDS:.0f}s.",
++                code="timeout",
++            )
++        time.sleep(1.0)
++
++
+ def _wait_for_new(
+     connection: Connection, identifier: str, known: set[str]
+ ) -> dict[str, Any]:
+@@ -130,19 +179,23 @@ def _key(row: dict[str, Any]) -> str:
+     return str(row.get("InstanceID") or "")
+ 
+ 
+-def checkpoint_restore(connection: Connection, payload: dict[str, Any]) -> dict[str, Any]:
++def checkpoint_restore(
++    connection: Connection, payload: dict[str, Any], *, timeout: float | None = None
++) -> dict[str, Any]:
+     snapshot = _target(connection, payload)
+     response = connection.call(_service(connection), "ApplySnapshot", Snapshot=snapshot["__PATH"])
+-    await_job(connection, response)
++    await_job(connection, response, timeout=_job_timeout(timeout))
+     return {"restored": True, "checkpoint": describe(snapshot)}
+ 
+ 
+-def checkpoint_delete(connection: Connection, payload: dict[str, Any]) -> dict[str, Any]:
++def checkpoint_delete(
++    connection: Connection, payload: dict[str, Any], *, timeout: float | None = None
++) -> dict[str, Any]:
+     snapshot = _target(connection, payload)
+     response = connection.call(
+         _service(connection), "DestroySnapshot", AffectedSnapshot=snapshot["__PATH"]
+     )
+-    await_job(connection, response)
++    await_job(connection, response, timeout=_job_timeout(timeout))
+     return {"deleted": True, "checkpoint": describe(snapshot)}
+ 
+ 

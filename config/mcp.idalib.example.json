@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "ida": {
+      "command": "idalib-mcp",
+      "args": ["--stdio"],
+      "env": {
+        "IDADIR": "C:/Program Files/IDA Professional 9.1",
+        "PYTHONPATH": "C:/Program Files/IDA Professional 9.1/idalib/python"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

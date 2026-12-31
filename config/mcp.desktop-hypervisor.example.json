@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "desktop-hypervisor": {
+      "command": "C:/tools/desktop-hypervisor-mcp/desktop-hypervisor-mcp.exe",
+      "env": {
+        "HV_GUEST_USER": "${HV_GUEST_USER:-}",
+        "HV_GUEST_PASSWORD": "${HV_GUEST_PASSWORD:-}"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

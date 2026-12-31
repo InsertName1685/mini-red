@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "hvlab": {
+      "command": "C:/tools/hvlab/hvlab.exe",
+      "args": ["mcp"],
+      "env": {
+        "HVLAB_TOOLS": "core",
+        "HVLAB_GUEST_USER": "${HVLAB_GUEST_USER:-}"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

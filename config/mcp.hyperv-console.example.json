@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "hyperv-console": {
+      "command": "hyperv-console-mcp",
+      "args": ["--stdio"],
+      "env": {
+        "HYPERV_MCP_PROFILE": "safe",
+        "HYPERV_MCP_ALLOWED_VMS": "${HYPERV_LAB_VM}"
+      },
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}

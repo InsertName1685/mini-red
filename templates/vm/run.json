@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "case": "",
+  "target_sha256": "",
+  "target_manifest": "vm/target.json",
+  "program": {
+    "guest_path": "",
+    "arguments": "",
+    "working_directory": "",
+    "stdin": "",
+    "environment": {}
+  },
+  "interaction": {
+    "kind": "cli | gui | frida | dbgsrv | kdnet | ttd",
+    "commands": [],
+    "screenshot_paths": [],
+    "ui_automation": ""
+  },
+  "debugger": {
+    "server": "",
+    "session_id": "",
+    "breakpoints": [],
+    "trace_or_dump": ""
+  },
+  "observation": {
+    "stdout_path": "",
+    "stderr_path": "",
+    "exit_code": null,
+    "process_id": null,
+    "expected_result": "",
+    "observed_result": ""
+  },
+  "stop_condition": "",
+  "rollback_snapshot": "",
+  "cleanup": {
+    "debugger_detached": false,
+    "process_stopped": false,
+    "artifacts_exported": false,
+    "snapshot_restored": false,
+    "guest_responsive": false
+  }
+}

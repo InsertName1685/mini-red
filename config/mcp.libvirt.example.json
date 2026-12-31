@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "libvirt": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-v", "${USERPROFILE}/.ssh:/home/ubuntu/.ssh:ro",
+        "-v", "${USERPROFILE}/.config/libvirt-mcp/config.toml:/etc/libvirt-mcp/config.toml:ro",
+        "--network", "host",
+        "-e", "LIBVIRT_MCP_CONFIG=/etc/libvirt-mcp/config.toml",
+        "ghcr.io/rzippert/libvirt-mcp:latest"
+      ],
+      "timeout": 120000,
+      "instructions": false
+    }
+  }
+}
