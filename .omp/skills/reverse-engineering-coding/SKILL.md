@@ -47,3 +47,8 @@ Check `GetLastError`/`NTSTATUS` and unwind all allocations, handles, sections, m
 - handoff: exact command to reproduce, exit codes, artifact SHA-256, known gaps.
 
 A helper that only works when the target is already in one particular state is a probe, not a finished tool.
+
+## Non-default languages (e.g. Blood, Go, Rust)
+- Do not guess syntax or ownership rules from another language. Check the installed compiler version (`blood --version`) against the repo's documented version before editing.
+- Export language documentation to plain files inside the case directory (`blood guide <topic>`, official `share/<tool>/skill/`, migration notes) so **read-only subagents without `bash`** can read and grep exact syntax with `read`/`grep` instead of hallucinating APIs.
+- For Blood specifically, read `references/blood-language.md` (0.0.27 ownership rules, Windows MSVC linker wrapper, `Fs.write` atomic-save traps).

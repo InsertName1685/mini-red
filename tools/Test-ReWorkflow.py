@@ -437,7 +437,7 @@ def test_orchestration(output: Path) -> dict:
 
 
 def test_vm_reliability(output: Path) -> dict:
-    scripts = ["Test-ReVmLock.py", "Test-ReMcpTimeout.py", "Test-ReHypervPatch.py", "Test-ReGuestCleanupPolicy.py"]
+    scripts = ["Test-ReVmLock.py", "Test-ReMcpTimeout.py", "Test-ReHypervPatch.py", "Test-ReGuestCleanupPolicy.py", "Test-ReGuestHelper.py"]
     runs = {}
     ok = True
     for name in scripts:
@@ -481,6 +481,23 @@ def test_targeted_and_minidump(output: Path) -> dict:
         ida_ok = comp["exitCode"] == 0 and len(codes) >= 1 and all(len(c) > 20 for c in codes)
     except Exception:
         pass
+
+    # 1b) .pdata-stripped copy exercises recursive-descent fallback via --mode auto
+    stripped_copy = target_dir / "where-nopdata.exe"
+    raw = bytearray(fixture_copy.read_bytes())
+    import struct as _st
+    pe_off = _st.unpack_from("<I", raw, 0x3C)[0]
+    _st.pack_into("<II", raw, pe_off + 24 + 112 + 3 * 8, 0, 0)  # zero DataDirectory[3] Exception Table
+    stripped_copy.write_bytes(bytes(raw))
+    rec_out = target_dir / "out-recdesc"
+    comp_rec = run([sys.executable, str(ROOT / "tools" / "ReIdaTargeted.py"), str(stripped_copy),
+                    "--rvas", seed_rvas, "--depth", "1", "--max-funcs", "12", "--out", str(rec_out)], timeout=120)
+    try:
+        res_rec = json.loads((rec_out / "manifest.json").read_text(encoding="utf-8"))
+        rec_codes = [(rec_out / f["file"]).read_text(encoding="utf-8") for f in res_rec.get("files", []) if f.get("isSeed")]
+        ida_ok = ida_ok and comp_rec["exitCode"] == 0 and res_rec.get("mode") == "recdesc" and len(rec_codes) >= 1 and all(len(c) > 20 for c in rec_codes)
+    except Exception:
+        ida_ok = False
 
     # 2) Synthetic two-page minidump (discontinuous memory ranges) for ReMinidumpScan
     md_path = target_dir / "synthetic.dmp"
@@ -534,9 +551,12 @@ def test_targeted_and_minidump(output: Path) -> dict:
     except Exception:
         pass
 
-    ok = ida_ok and md_ok
-    return result("targeted_and_minidump", "pass" if ok else "fail", {"targetedExit": comp["exitCode"], "minidumpOk": md_ok},
-                  ".pdata targeted decompilation and discontinuous minidump carving passed" if ok else "targeted decompile or minidump test failed")
+    opq = run([sys.executable, str(ROOT / "tools" / "Test-ReOpaqueCfg.py")], timeout=60)
+    opq_ok = opq["exitCode"] == 0 and '"status": "pass"' in opq["stdout"]
+    ok = ida_ok and md_ok and opq_ok
+    return result("targeted_and_minidump", "pass" if ok else "fail",
+                  {"targetedExit": comp["exitCode"], "minidumpOk": md_ok, "opaqueCfgOk": opq_ok},
+                  ".pdata + recursive-descent targeted decompilation, discontinuous minidump carving, and opaque-predicate CFG soundness passed" if ok else "targeted decompile, minidump, or ReOpaqueCfg test failed")
 
 
 def main() -> int:

@@ -22,8 +22,8 @@ The package script copies only explicit allowlisted paths and verifies that plug
 From a source clone, build the bundle first (or download and extract `mini-red-<version>.zip` from GitHub Releases):
 ```powershell
 .\tools\Build-ReWorkbenchBundle.ps1
-omp plugin link --local --dry-run .\dist\mini-red-2.10.1
-omp plugin link --local .\dist\mini-red-2.10.1
+omp plugin link --local --dry-run .\dist\mini-red-2.11.0
+omp plugin link --local .\dist\mini-red-2.11.0
 ```
 `omp plugin link --local` creates a symlink; restart OMP or run `/reload keep`. Verify from the release directory with `omp render-system`; the workbench skills should appear. `omp plugin doctor` checks the global plugin installation, not a standalone folder. For a temporary isolated setup, use a separate OMP profile/agent directory and link the release there. Restart after plugin changes.
 

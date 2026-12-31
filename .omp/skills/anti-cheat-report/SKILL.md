@@ -24,7 +24,7 @@ Read `references/report-template.md` and use it as the section skeleton. Write t
 6. Detection matrix: mechanism, location, trigger, output, coverage, evidence.
 7. Telemetry/data-flow and network protocol map.
 8. Bypass/interoperability experiments: technique, patch manifest, result, side effects, reliability.
-9. Kernel/driver assessment: IOCTL contracts, validation, IRQL, lifetime, signing, tests.
+9. Kernel/driver assessment: IOCTL contracts, validation, IRQL, lifetime, signing, tests. If the target is a user-mode anti-tamper loader/VM (no `.sys` driver, e.g. page-encryption loaders), state that explicitly in this section and instead map loader DLL exports, at-rest code-page encryption + VEH on-demand decryption, page cookie tables, self-integrity hashing, anti-debug, and anti-injection/module-load checks (keep section numbering unchanged).
 10. Security/stability/privacy findings with severity, reproduction, impact, and recommendation if applicable.
 11. Coverage, limitations, open questions, and next falsifiers.
 12. Reproduction appendix: commands, symbols, hashes, trace/log locations.

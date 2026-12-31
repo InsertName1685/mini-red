@@ -203,6 +203,7 @@ def call_tool_retry(
     timeout: float = 20.0,
     bridge_retry_seconds: float = 0.0,
     max_restarts: int = 3,
+    retry_timeouts: bool = True,
 ) -> dict:
     """Call an MCP tool with bounded per-attempt timeouts and bounded bridge retries.
 
@@ -231,6 +232,8 @@ def call_tool_retry(
             is_timeout = "Timed out waiting for MCP response" in msg or "MCP server exited" in msg or "MCP stdin writer failed" in msg
             if not is_timeout:
                 raise
+            if not retry_timeouts:
+                raise McpBridgeTimeout(f"{tool} timed out/connection lost without retry (retry_timeouts=False): {msg[:200]}")
             last_err = msg[:300]
             consecutive_timeouts += 1
         else:

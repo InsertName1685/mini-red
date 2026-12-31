@@ -51,6 +51,16 @@ python tools/re_memory.py --case cases/sample-001 checkpoint --label static-tria
 
 `memory/checkpoints/<label>.db` is a consistent SQLite backup. The adjacent JSON manifest records its SHA-256, event ID, timestamp, and status snapshot. Export large artifacts separately and record their hashes in the case manifest.
 
+## Projects outside the workbench (`RE_CASE_ROOT`)
+
+Both `re_memory.py` and `re_memory_mcp.py` confine cases to `RE_CASE_ROOT` (default `<workbench>/cases`). When the user places a long-horizon project outside the workbench (for example under `D:\re-projects\<project>`, so its `memory/case.db` lives at `<project>/memory/case.db`):
+
+- CLI calls: pass `RE_CASE_ROOT` in the process environment (e.g., `env={"RE_CASE_ROOT": "D:/re-projects"}`) and `--case <project>` (case directory name relative to root, not an absolute path). Verify with `status` and record the returned `database` path in `manifest.json`.
+- Session MCP for all subagents: mount/replace session-scoped `case-memory` with that root:
+  `o2ctl mcp mount case-memory --replace --env RE_CASE_ROOT=D:/re-projects -- python <workbench>/tools/re_memory_mcp.py`
+  Use forward slashes on Windows (backslashes in bash JSON/argv get mangled). Subagents whose frontmatter declares `mcp: case-memory` share the session MCP manager, so they immediately use the remounted `case-memory` root—verify once with a real `case_append` and read-back `case_recall`. Do NOT edit global `mcp.json` for one project; `/mcp reload` in a new shell or removing the session override restores default root.
+- Alongside `case.db`, maintain a human-readable `<project>/PROJECT_STATE.md` (goals, verified hashes/paths, working build commands, current phase, completed phases with artifact paths, open blockers/failed attempts never to retry blindly, next concrete steps) and `<project>/WORKFLOW-CHANGELOG.md` (workflow defects found and fixes applied). Update both at every phase boundary and before compaction—they are Main's compaction-proof re-entry point together with `case_resume`.
+
 ## Verification
 
 Run `python tools/Test-ReMemory.py` after changing the store, MCP adapter, or coordination rules. It tests concurrent process writers, restart persistence, stale handoffs, checkpoint hashes, lease contention, MCP calls, and path-boundary rejection.

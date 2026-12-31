@@ -166,8 +166,8 @@ Build a clean release without changing your current profile:
 
 ```powershell
 .\tools\Build-ReWorkbenchBundle.ps1
-omp plugin link --local --dry-run .\dist\mini-red-2.10.1
-omp plugin link --local .\dist\mini-red-2.10.1
+omp plugin link --local --dry-run .\dist\mini-red-2.11.0
+omp plugin link --local .\dist\mini-red-2.11.0
 ```
 
 Use the project folder directly for development, or link the generated release as an OMP plugin. See `docs/PACKAGING.md`.

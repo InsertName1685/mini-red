@@ -3,10 +3,10 @@
 # Not required: out of the box Mini Red inherits whatever modelRoles you already configured in OMP (any provider).
 defaultThinkingLevel: high
 modelRoles:
-  default: fireworks-nexus/kimi-k3.1-pro
-  slow: fireworks-nexus/kimi-k3.1-pro:high
+  default: fireworks-nexus/kimi-k3.2-flash
+  slow: fireworks-nexus/kimi-k3.2-flash:high
   smol: fireworks-nexus/deepseek-v4.1-flash-1214:low
-  task: fireworks-nexus/kimi-k3.1-pro
+  task: fireworks-nexus/kimi-k3.2-flash
   advisor: fireworks-nexus/deepseek-v4.1-flash-1214:high
   tiny: fireworks-nexus/deepseek-v4.1-flash-1214:low
   memory: fireworks-nexus/deepseek-v4.1-flash-1214:low

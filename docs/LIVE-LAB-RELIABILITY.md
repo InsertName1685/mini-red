@@ -106,16 +106,21 @@ Fix (applied in `third_party/hyperv-console-mcp` and shipped as reversible patch
 
 ## 6. MCP file-transfer roots and PowerShell error reporting
 
-- `guest_get_file` / `guest_put_file` reject paths outside the wrapper's configured roots (`HYPERV_MCP_EVIDENCE_ROOT`, `HYPERV_MCP_TRANSFER_ROOT`, `HYPERV_MCP_LAB_ROOT`) with `not_authorized: local_path must remain under a configured root`. Retrieve into `cases/.scratch/hyperv-evidence` (the configured `EVIDENCE_ROOT`), then move/rename on the host filesystem into the case directory.
+- `guest_get_file` / `guest_put_file` reject host paths outside the wrapper's configured roots (`HYPERV_MCP_TRANSFER_ROOT`, `HYPERV_MCP_EVIDENCE_ROOT`, `HYPERV_MCP_LAB_ROOT`) with `not_authorized: local_path must remain under a configured root`. **`Invoke-ReGuest.py --put` and `--get` now stage external host paths automatically** through `<TRANSFER_ROOT>/_re_guest_staging` and clean up temporary staged files—so you can pass case paths directly.
 - Compress large dumps **before** `guest_get_file` (a 190 MB dump gzips to ~85 MB and transfers in ~20s instead of timing out). Open files still held by processes using `FileStream` with `FileShare.ReadWrite` and write via `GZipStream` with explicit `Dispose()`.
-- `guest_exec` returns `execution.success`, `execution.exit_code`, `execution.output`, `execution.had_errors`, and `execution.error_records`. Non-terminating PowerShell errors leave `exit_code` at 0 — always check `had_errors` / `error_records` (surfaced by `tools/Invoke-ReGuest.py`) and wrap guest scripts in `$ErrorActionPreference='Stop'` with `try { ... } catch { Write-Output ("ERR " + $_.Exception.Message) }`.
+- `guest_exec` returns `execution.success`, `execution.exit_code`, `execution.output`, `execution.had_errors`, and `execution.error_records`. Non-terminating PowerShell errors leave `exit_code` at 0 — `Invoke-ReGuest.py` marks `status="fail"` and exits non-zero when `had_errors` is true unless `--allow-had-errors` is passed. Still wrap guest scripts in `$ErrorActionPreference='Stop'` with `try { ... } catch { Write-Output ("ERR " + $_.Exception.Message); exit 1 }` for clean error reporting.
+- **Timeout & retry safety in `Invoke-ReGuest.py`:** `--timeout N` sets both `guest_exec` `timeout_seconds` (server-side) and the MCP request budget (`N+20s`). Host-side timeouts on `guest_exec` are **not retried** by default because a timed-out guest command may still be running (blind retry creates duplicate target processes/monitors—observed in Hyperion E-001 when an earlier helper hardcoded a 20s client timeout and retried); transient bridge connection errors still retry within `--retry-seconds`. Use `--retry-timeouts` only on proven idempotent scripts. Verified by `tools/Test-ReGuestHelper.py` (offline).
 
 ## 7. Reusable commands
 
 ```powershell
-# Non-interactive single guest command with VM lock and bounded bridge retries
-python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --exec "whoami"
+# Non-interactive single guest command with VM lock and bounded bridge retries (exit code reflects guest result)
+python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --exec "whoami" --timeout 60
 
-# Copy one file into guest (respects VM lock and transfer root)
-python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --put "C:\local\path\zip" "C:\lab\payload.zip"
+# Complex multi-line PowerShell without shell quoting errors: write a .ps1 file and pass --exec-file
+python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --exec-file .\my_script.ps1 --timeout 120
+
+# Copy files into / out of guest with automatic transfer-root staging (hash verified by server)
+python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --put "C:\anywhere\payload.zip" "C:\lab\payload.zip" --timeout 300
+python tools/Invoke-ReGuest.py --vm RE-Win11-Lab --get "C:\lab\evidence\dump.gz" "C:\anywhere\evidence\dump.gz" --timeout 300
 ```
