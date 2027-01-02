@@ -17,3 +17,10 @@ task:
 # OMP conversation memory is optional and disabled to avoid duplicate transcript retention.
 memory:
   backend: off
+
+# Native sticky .omp/RULES.md (RULES@project) is already always-apply and reaches subagents in this checkout.
+# The plugin's generated rules/re-workbench.md has a different rule name (`re-workbench`) so name-based rule
+# deduplication does not remove it; disable that duplicate only in this source checkout to avoid double
+# injection of (potentially stale) build-time rule copies. Outside this checkout the plugin rule still loads.
+disabledExtensions:
+  - rule:re-workbench

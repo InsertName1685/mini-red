@@ -1,6 +1,7 @@
 cases/
 projects/
 dist/
+.mred/
 .omp/mcp.json
 .omp/config.local.yml
 .omp/*.local.json
@@ -35,3 +36,4 @@ guest-credential.xml
 *credential*.xml
 *.pem
 *.key
+HANDOFF_*.md

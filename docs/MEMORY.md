@@ -97,6 +97,16 @@ The project-local `case-memory` server exposes nine tools: `case_init`, `case_ap
 
 The server derives `cases/` from its own project root. `RE_CASE_ROOT` can override it for a controlled test or another workbench. Case paths outside that root are rejected.
 
+## Lease token handling and renewal safety for long running sessions
+
+Leases on exclusive VM, IDB, debugger, or shared build resources expire unless renewed before TTL runs out. Long parallel workflows have failed due to renewal wrapper handling rather than contention:
+
+- Never overwrite your sole local lease token record with an unsuccessful JSON response such as `{"acquired": false, ...}`. Write each renewal response to a separate temporary file first, verify `acquired` is `true`, `owner` matches, and `token` is a non-empty string, then atomically replace token state with `os.replace`. Retain last-known-good token state until a verified new state lands on disk.
+- Pass renewal `--token` as a separate argument in Python `subprocess.run([...])` lists directly to the trusted backend script (e.g. `python -B tools/re_memory.py --case <case> acquire --resource <resource> --owner <owner> --ttl <seconds> --token <current_token>`), avoiding fragile wrapper position/flag ordering and shell `$()` CRLF command-substitution capture. Always pass full inherited environment variables plus `PYTHONDONTWRITEBYTECODE=1` (never strip `PATH` or `SystemRoot` in child environments).
+- Renew well before expiry (for example when remaining lifetime falls below ~40% of TTL) and run read-only `python -B tools/re_memory.py --case <case> status` afterwards to confirm `active_leases` shows expected `owner` and `resource`. Two concurrent owners must never share a single resource lease; never release another owner's active lease without explicit coordination authorization.
+- Do not write raw lease `token` strings into shared logs, Markdown reports, prompts, or knowledge catalog entries. Record `resource`, `owner`, `expires_utc` and renewal success status only. Carry the token into offline command invocations from protected local lane-scoped storage.
+- Release leases cleanly in `finally` at work completion or terminal handoff with matching `owner` and `token`, and verify `case_status` shows no unintended residual leases held by your owner.
+
 ## Retention and recovery
 
 - Keep immutable events and checkpoint manifests for the life of the case.

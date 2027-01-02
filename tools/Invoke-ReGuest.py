@@ -117,12 +117,14 @@ def main() -> int:
         call_tool_retry = module.call_tool_retry
 
         def call(tool: str, arguments: dict, per_attempt_timeout: float, allow_timeout_retry: bool) -> dict:
+            # Never let the cumulative bridge retry window cut a first attempt short.
+            bridge_budget = max(float(args.retry_seconds), float(per_attempt_timeout) + 5.0)
             return call_tool_retry(
                 client,
                 tool,
                 arguments,
                 timeout=per_attempt_timeout,
-                bridge_retry_seconds=max(0.0, args.retry_seconds),
+                bridge_retry_seconds=bridge_budget,
                 retry_timeouts=allow_timeout_retry,
             )
 
@@ -170,6 +172,8 @@ def main() -> int:
             else:
                 failed = True
                 out["getError"] = "guest_get_file returned without a downloadable local file"
+            if out.get("getError"):
+                print(f"Invoke-ReGuest --get failed ({args.vm}): {out['getError']} (staged={dl_local})", file=sys.stderr)
 
         if script_text is not None:
             guest_timeout = max(10, min(3600, int(args.timeout)))
@@ -193,7 +197,11 @@ def main() -> int:
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0 if not failed else 1
     except Exception as exc:
-        print(json.dumps({"status": "error", "vm": args.vm, "error": str(exc)}, indent=2, ensure_ascii=False))
+        err_obj = {"status": "error", "vm": args.vm, "error": str(exc)}
+        if args.get:
+            err_obj["get"] = list(args.get)
+        print(f"Invoke-ReGuest error ({args.vm}): {exc}" + (f" while --get {args.get[0]} -> {args.get[1]}" if args.get else ""), file=sys.stderr)
+        print(json.dumps(err_obj, indent=2, ensure_ascii=False))
         return 2
     finally:
         for p in staged_temps:

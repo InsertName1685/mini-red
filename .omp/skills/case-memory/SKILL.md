@@ -64,3 +64,29 @@ Both `re_memory.py` and `re_memory_mcp.py` confine cases to `RE_CASE_ROOT` (defa
 ## Verification
 
 Run `python tools/Test-ReMemory.py` after changing the store, MCP adapter, or coordination rules. It tests concurrent process writers, restart persistence, stale handoffs, checkpoint hashes, lease contention, MCP calls, and path-boundary rejection.
+
+<!-- MRED_SKILL_SUPERVISION_NOTE_V1 -->
+## Subagent partial rollups versus `case.db` handoffs
+
+Spec: `docs/SUBAGENT_SUPERVISION_PROTOCOL.md` and `tools/ReAgentRollup.py` (`AGENTS.md` / `.omp/RULES.md` normal parent rules).
+`case.db` is the authoritative accepted claims/leases ledger; `partials.json` + `ROLLUP.md` files act as the lost-update-proof,
+pre-consolidation buffer on worker disk between long trace experiments and official `case.db` `case_append` synthesis:
+
+- Workers (with `write` or `bash`) write `ReAgentRollup.py init` into their **own** disjoint `out_dir` turn 1 (never `memory/case.db*`
+  files and never shared Blood live staging) and `upsert` after each batch with the exact sequence
+  `proven` / `observed` / `unproven_partial` / `model_failure` / `untested`. `case.db` records only reviewed, integrity-checked claims:
+  lift `proven` records backed by artifacts; label `observed` properly as single observations via type/tag; never upload
+  `unproven_partial` or `model_failure` into case findings as verified target truth or Blood `if rva` / IAT map promotions.
+- Concurrency safety matters in both layers: `ReAgentRollup.py` needs atomic temp-rename plus lock discipline (because bare
+  `os.replace` around an unlocked read-modify-write drops records across simultaneous writers — case.db WAL serializes its own writers
+  via leases/transactions, never bypass case leases or open file handles concurrently). Run `validate <out_dir>` before `case_append`.
+- Main must NOT hard-kill workers over soft request budget (`soft_request_budget_exceeded`), ignored parent tool-count countdowns
+  (`ignored_parent_tool_count_countdown`), slow flex turn latency or continued active microtraces past 200 requests. Default supervision:
+  run `ReAgentRollup.py validate <out_dir>`, open `ROLLUP.md` and `partials.json` off disk non-blockingly and consume per class, or send
+  at most ONE non-countdown steer ("upsert existing partials before next batch"). Never hold/release another agent's leases from guessing.
+- Only hard kill on allowlisted codes from `permitted_parent_cancellation_class`: `safety_boundary_violation`, `shared_resource_conflict`
+  (includes concurrent writes into shared VM/Blood/owned file assignments — acquire `owner`+`token` lease in `case.db` first!), `memory_cpu_runaway`,
+  `verified_zero_progress_loop` (only after `detect_verified_zero_progress` returns True over >=3 snapshots >=180s real span, ignoring counters),
+  and rare `hard_budget_envelope_synthesis_rescue_only` rescue right near OMP `1.5 * task.softRequestBudget` forced cutoff itself.
+  Release all leases and close handles in `finally` during normal returns (`case.db` checkpoints + handoffs); cap any summary `<8KB`.
+<!-- /MRED_SKILL_SUPERVISION_NOTE_V1 -->

@@ -123,6 +123,33 @@ def main() -> int:
         finally:
             c3.close()
 
+        # 4) Regression (E-097/E-093 root of false guest_exec bridge timeouts):
+        # bridge_retry_seconds default 90s must NEVER truncate single non-retried timeout.
+        class _FakeBudgetClient:
+            def __init__(self, raise_timeout: bool) -> None:
+                self.raise_timeout = raise_timeout
+                self.timeouts: list[float] = []
+
+            def request(self, method: str, params: dict | None = None, timeout: float | None = None) -> dict:
+                self.timeouts.append(float(timeout or 0.0))
+                if self.raise_timeout:
+                    raise RuntimeError("Timed out waiting for MCP response; fake")
+                return {"isError": False, "content": [{"type": "text", "text": '{"ok": true}'}]}
+
+        c_ok = _FakeBudgetClient(False)
+        r4 = m.call_tool_retry(c_ok, "guest_exec", {"timeout_seconds": 420}, timeout=440.0, bridge_retry_seconds=90.0, retry_timeouts=False)
+        assert c_ok.timeouts == [440.0], f"bridge_retry_seconds capped non-retried timeout: {c_ok.timeouts}"
+        assert m.response_text(r4).strip() == '{"ok": true}'
+
+        c_err = _FakeBudgetClient(True)
+        try:
+            m.call_tool_retry(c_err, "guest_exec", {"timeout_seconds": 420}, timeout=440.0, bridge_retry_seconds=90.0, retry_timeouts=False)
+            raise AssertionError("expected McpBridgeTimeout on non-retried timeout")
+        except m.McpBridgeTimeout:
+            pass
+        assert c_err.timeouts == [440.0], f"non-retried timeout was retried or clamped: {c_err.timeouts}"
+        out["checks"]["nonRetriedHonorsFullPerAttemptTimeout"] = True
+
         out["status"] = "pass"
         print(json.dumps(out, indent=2))
         return 0

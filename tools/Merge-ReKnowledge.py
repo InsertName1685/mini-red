@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,11 @@ def validate_lines(path: Path, existing_ids: set[str]) -> list[dict]:
         missing = REQUIRED - item.keys()
         if missing:
             raise ValueError(f"{path.name}:{line_no} missing keys: {sorted(missing)}")
+        for key in ("title", "summary", "when_to_use", "caveats", "probe"):
+            if not isinstance(item[key], str) or not item[key].strip():
+                raise ValueError(
+                    f"{path.name}:{line_no} field '{key}' must be a non-empty string (got {type(item[key]).__name__})"
+                )
         kid = item["id"]
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", kid):
             raise ValueError(f"{path.name}:{line_no} invalid id: {kid}")
@@ -34,8 +40,12 @@ def validate_lines(path: Path, existing_ids: set[str]) -> list[dict]:
             raise ValueError(f"{path.name}:{line_no} invalid evidence: {item['evidence']}")
         if item["confidence"] not in {"high", "medium", "low"}:
             raise ValueError(f"{path.name}:{line_no} invalid confidence: {item['confidence']}")
-        if not isinstance(item["keywords"], list) or not item["keywords"]:
-            raise ValueError(f"{path.name}:{line_no} keywords must be non-empty list")
+        if (
+            not isinstance(item["keywords"], list)
+            or not item["keywords"]
+            or not all(isinstance(k, str) and k.strip() for k in item["keywords"])
+        ):
+            raise ValueError(f"{path.name}:{line_no} keywords must be a non-empty list of non-empty strings")
         if not isinstance(item["sources"], list) or not item["sources"]:
             raise ValueError(f"{path.name}:{line_no} sources must be non-empty list")
         for u in item["sources"]:
@@ -67,18 +77,38 @@ def main() -> int:
         print(json.dumps({"status": "dry-run", "wouldAdd": len(all_new), "totalAfter": len(existing) + len(all_new)}))
         return 0
 
-    text = SOURCE.read_text(encoding="utf-8")
+    original_text = SOURCE.read_text(encoding="utf-8")
+    text = original_text
     if text and not text.endswith("\n"):
         text += "\n"
     text += "\n".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")) for item in all_new) + "\n"
-    SOURCE.write_text(text, encoding="utf-8", newline="\n")
 
     import importlib.util
     spec = importlib.util.spec_from_file_location("re_knowledge", ROOT / "tools" / "ReKnowledge.py")
     mod = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(mod)
-    count = mod.build()
+
+    def _atomic_write_text(target: Path, payload: str) -> None:
+        tmp = target.with_name(target.name + ".merge-tmp")
+        try:
+            tmp.write_text(payload, encoding="utf-8", newline="\n")
+            tmp.replace(target)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
+
+    try:
+        _atomic_write_text(SOURCE, text)
+        count = mod.build()
+    except BaseException:
+        try:
+            _atomic_write_text(SOURCE, original_text)
+            mod.build()  # rebuild pre-merge index to restore catalog+index consistency
+        except Exception as restore_err:
+            print(f"CRITICAL: failed restoring catalog after failed merge: {restore_err}", file=sys.stderr)
+        raise
+
     print(json.dumps({"status": "merged", "added": len(all_new), "total": count}))
     return 0
 

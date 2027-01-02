@@ -6,7 +6,7 @@ Uses known-bits (value + known_mask) abstract interpretation over registers and
 ONLY provable conditional branches. Enforces non-overlapping instruction ownership
 (each byte address belongs to at most one emitted instruction).
 
-Targets VM/anti-tamper loaders (e.g. Hyperion/Byfron) using arithmetic opaque predicates,
+Targets VM/anti-tamper loaders (e.g. commercial protectors) using arithmetic opaque predicates,
 stack-spill constant obfuscation, EFLAGS bit manipulation, and overlapping instructions.
 
 Usage:

@@ -214,7 +214,10 @@ def call_tool_retry(
       the MCP process tree and re-initializes it up to max_restarts times per call,
       only when sufficient retry budget remains.
     """
-    retry_until = (time.monotonic() + bridge_retry_seconds) if bridge_retry_seconds > 0 else None
+    # bridge_retry_seconds is a cumulative retry budget, NOT a ceiling on a single
+    # attempt's timeout. When retry_timeouts=False (non-idempotent guest_exec) the
+    # single explicit timeout must be honored end-to-end.
+    retry_until = (time.monotonic() + bridge_retry_seconds) if (bridge_retry_seconds > 0 and retry_timeouts) else None
     last_err = ""
     consecutive_timeouts = 0
     restarts = 0

@@ -71,9 +71,10 @@ def run_with_fake(mod, argv, responder):
     re_vm_lock.ReVmLock = DummyLock
     sys.argv = ["Invoke-ReGuest.py"] + argv
     buf = io.StringIO()
+    err_buf = io.StringIO()
     rc = 0
     try:
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err_buf):
             rc = mod.main()
     except SystemExit as e:
         rc = int(e.code or 0)
@@ -84,6 +85,7 @@ def run_with_fake(mod, argv, responder):
         sys.argv = orig_argv
     out_text = buf.getvalue().strip()
     parsed = json.loads(out_text) if out_text else {}
+    run_with_fake.last_stderr = err_buf.getvalue()
     return rc, parsed, calls
 
 
@@ -140,7 +142,7 @@ def main() -> int:
 
         # 5) --exec-file passes exact script text with quotes and newlines verbatim
         ps1 = tdp / "probe.ps1"
-        ps1_text = "$p = Get-Process -Name 'RobloxPlayerBeta'\nWrite-Output (\"PID=\" + $p.Id)\n"
+        ps1_text = "$p = Get-Process -Name 'TargetApp'\nWrite-Output (\"PID=\" + $p.Id)\n"
         ps1.write_text(ps1_text, encoding="utf-8")
         rc, out, calls = run_with_fake(mod, ["--exec-file", str(ps1)], ok_resp)
         assert rc == 0
@@ -180,6 +182,31 @@ def main() -> int:
         rc, out, calls = run_with_fake(mod, ["--get", "C:\\lab\\evidence\\dump.dmp", str(dest_local)], get_resp)
         assert rc == 0 and dest_local.read_bytes() == b"GUEST-DUMP-CONTENT", (rc, out)
         results.append("--get retrieves guest file through staging into requested destination")
+        # 8) Exception during --get returns rc=2 with valid JSON on stdout AND error summary on stderr, and cleans staged temps
+        def get_raise(tool, args, calls):
+            if tool == "guest_get_file":
+                raise RuntimeError("simulated bridge failure during get")
+            return mcp_ok({})
+
+        rc, out, calls = run_with_fake(mod, ["--get", "C:\\lab\\evidence\\missing.dmp", str(tdp / "never_created.dmp"), "--retry-seconds", "0"], get_raise)
+        assert rc == 2 and out.get("status") == "error" and "simulated bridge failure" in out.get("error", ""), (rc, out)
+        assert "simulated bridge failure" in run_with_fake.last_stderr, repr(run_with_fake.last_stderr)
+        assert out.get("get") == ["C:\\lab\\evidence\\missing.dmp", str(tdp / "never_created.dmp")], out
+        stg = mod.TRANSFER_ROOT / "_re_guest_staging"
+        leftover = list(stg.iterdir()) if stg.is_dir() else []
+        assert not leftover, f"staged temp files leaked on get exception: {leftover}"
+        results.append("--get exception emits valid JSON on stdout + stderr summary, rc=2, no leaked staged temps")
+
+        # 9) guest_get_file success response without local file -> rc=1 status=fail and getError on stderr
+        def get_nofile(tool, args, calls):
+            if tool == "guest_get_file":
+                return mcp_ok({"ok": True})
+            return mcp_ok({})
+
+        rc, out, calls = run_with_fake(mod, ["--get", "C:\\lab\\evidence\\nofile.dmp", str(tdp / "nofile_out.dmp"), "--retry-seconds", "0"], get_nofile)
+        assert rc == 1 and out.get("status") == "fail" and out.get("getError"), (rc, out)
+        assert "guest_get_file returned without a downloadable local file" in run_with_fake.last_stderr, repr(run_with_fake.last_stderr)
+        results.append("--get missing local file reports getError on both JSON stdout and stderr")
 
     print(json.dumps({"status": "pass", "checks": results}, indent=2))
     return 0

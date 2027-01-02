@@ -1,9 +1,20 @@
 {
   "name": "mini-red",
-  "version": "0.0.0",
+  "version": "2.13.1",
+  "type": "module",
   "description": "Mini Red: reverse-engineering skills, agents, workflows, and evidence templates for Windows x64, games, unpackers, kernel drivers, and anti-cheat research.",
-  "keywords": ["reverse-engineering", "ida", "windows", "windows-driver", "unpacking", "anti-cheat", "omp"],
+  "keywords": [
+    "reverse-engineering",
+    "ida",
+    "windows",
+    "windows-driver",
+    "unpacking",
+    "anti-cheat",
+    "omp"
+  ],
   "omp": {
-    "extensions": []
+    "extensions": [
+      "./extensions/mred.js"
+    ]
   }
 }

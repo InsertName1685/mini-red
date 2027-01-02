@@ -2,7 +2,7 @@
 """Targeted PE decompilation guided by .pdata RUNTIME_FUNCTION or recursive-descent bounds.
 
 Avoids full-program auto-analysis on huge or protected PEs. Supports binaries with
-Exception Directory tables AND binaries with .pdata stripped/merged (e.g. Hyperion
+Exception Directory tables AND binaries with .pdata stripped/merged (e.g. protected targets
 hosts where MEM_EXECUTE flags are cleared on disk and unwind data lives in .rdata).
 
 Boundary discovery runs ONCE on the host (capstone instruction decoding, never raw byte
